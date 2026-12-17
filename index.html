@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>忘年会ビンゴ</title>
-<meta name="claude:search" content="宴会やパーティーで使うビンゴの抽選マシン。ボタンかスペースキーで1〜75の番号をルーレットのように回して引き、出た番号を大きな玉と一覧表で表示する。効果音と番号の読み上げ、1つ戻す、ビンゴした人の記録と名前による確認つき。QRコードを読み取った参加者は名前を入れると自分専用のビンゴカードがスマホに出て、司会が引いた番号に自動で印が付く。">
+<meta name="claude:search" content="宴会やパーティーで使うビンゴの抽選マシン。ボタンかスペースキーで1〜75の番号をルーレットのように回して引き、出た番号を大きな玉と一覧表で表示する。効果音と番号の読み上げ、1つ戻す、ビンゴした人の記録と名前による確認つき。QRコードを読み取った参加者は名前を入れると自分専用のビンゴカードがスマホに出て、司会が引いた番号に自動で印が付く。参加者の一覧とリーチ・ビンゴの状況も見られる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
@@ -58,6 +58,16 @@ h2{font-size:22px;margin:0 0 8px}
 .wins li button{min-height:32px;width:32px;padding:0;border:0}
 .wins p{margin:0;color:var(--soft)}
 .wins .tools{justify-content:flex-start;margin-top:12px}
+.pl{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:30vh;overflow:auto}
+.pl li{background:var(--deep);border-radius:999px;padding:4px 12px;font-size:15px;line-height:1.5}
+.pl li b{font-size:13px;color:var(--gold)}
+.pl li.r{box-shadow:inset 0 0 0 2px var(--gold)}
+.pl li.b{background:var(--gold);color:#6a0b12}.pl li.b b{color:#b3121d}
+.players p{margin:0;color:var(--soft)}
+.pd{width:min(100%,460px);text-align:start}
+.pd summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.pd .pl{max-height:none}
+.join p#jerr:empty{display:none}
 #cardv{flex:1;display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px 16px 40px;text-align:center}
 .join{width:min(100%,420px);display:grid;gap:14px;margin-top:6vh;text-align:start}
 .join h2{font-size:clamp(30px,8vw,40px);line-height:1.1;margin:0;text-align:center}
@@ -134,11 +144,16 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
   </section>
   <section class="right">
     <div class="board" id="board"></div>
+    <div class="players">
+      <h2>参加者 <span id="pcnt">0</span>人</h2>
+      <ul class="pl" id="plist"></ul>
+      <p id="pnone">QRコードから参加すると、ここに名前が出ます</p>
+    </div>
     <div class="wins">
       <h2>ビンゴした人</h2>
       <ol id="wl"></ol>
       <p id="wnone">まだいません</p>
-      <div class="tools"><button id="win">ビンゴを確認して記録</button><a class="lnk" id="peek" href="#card">参加者の画面を見る</a></div>
+      <div class="tools"><button id="win">ビンゴを確認して記録</button><a class="lnk" id="peek" href="#card">参加者の画面を見る</a><button id="pclear">参加者一覧を空にする</button></div>
     </div>
   </section>
 </main>
@@ -150,6 +165,7 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
     <p>名前を入れると、あなたのカードが出ます。名前とカードはあとから変えられません。</p>
     <label for="pname">名前（フルネームがおすすめ）</label>
     <input id="pname" maxlength="20" autocomplete="name" placeholder="例：山田 太郎" required>
+    <p id="jerr" role="alert" style="color:var(--gold)"></p>
     <button class="gold" type="submit">カードをもらう</button>
   </form>
   <div id="play" hidden>
@@ -158,6 +174,7 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
     <div class="card" id="card"></div>
     <p id="cstat"></p>
     <p class="note">司会が番号を引くと、自動で印が付きます。ビンゴしたら手をあげて、この画面を司会に見せてください。</p>
+    <details class="pd"><summary>参加者 <span id="pcnt2">0</span>人</summary><ul class="pl" id="plist2"></ul></details>
   </div>
 </main>
 
@@ -171,6 +188,7 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
 <div class="dlg" id="qrd" hidden><div role="dialog" aria-modal="true" aria-labelledby="qt">
   <h2 id="qt">スマホで読み取って参加</h2>
   <div id="qr"></div>
+  <p id="qcount" style="font-size:20px;font-weight:700"></p>
   <p id="qurlshow"></p>
   <details><summary>QRコードの行き先を変える</summary>
     <div><input id="qurl" inputmode="url" autocomplete="off"><button id="qsave" class="pri">変える</button></div>
@@ -234,15 +252,42 @@ function connect(host){
   if(clients.length)return;
   isHost=host;
   if(!window.mqtt){syncUi();return}
+  const g=host?S.topic:G;
   clients=BROKERS.map(u=>{
     let c;try{c=mqtt.connect(u,{reconnectPeriod:4000,connectTimeout:10000})}catch(e){return null}
-    c.on('connect',()=>{if(host)send(c);else c.subscribe(TP(G),{qos:1});syncUi()});
+    c.on('connect',()=>{
+      c.subscribe(TP(g)+'/p/+',{qos:1});
+      if(host)send(c);else{c.subscribe(TP(G),{qos:1});announce(c)}
+      syncUi();
+    });
     for(const ev of['close','offline'])c.on(ev,syncUi);
     c.on('error',()=>{});
-    if(!host)c.on('message',(t,m)=>onMsg(m.toString()));
+    c.on('message',(t,m)=>{const s=m.toString(),i=t.indexOf('/p/');if(i>=0)onPlayer(t.slice(i+3),s);else if(!host)onMsg(s)});
     return c;
   }).filter(Boolean);
   syncUi();
+}
+/* ---------- 参加者一覧（各スマホが自分の名前を知らせる） ---------- */
+let players={},prT=0;
+function announce(c){const name=S.joins[G];if(c&&c.connected&&name)c.publish(TP(G)+'/p/'+S.pid,JSON.stringify({n:name,t:Date.now()}),{retain:true,qos:1})}
+function onPlayer(id,s){
+  if(!/^[\w-]{1,40}$/.test(id))return;
+  if(!s)delete players[id];
+  else{try{const d=JSON.parse(s);if(typeof d.n==='string'&&d.n.trim()&&d.n.length<=20)players[id]={n:d.n.trim()}}catch(e){}}
+  clearTimeout(prT);prT=setTimeout(renderPlayers,150);
+}
+function playerRows(){
+  const g=isHost?S.topic:G,drawn=isHost?S.drawn:myDrawn(),seen=new Set(),rows=[];
+  for(const p of Object.values(players)){const k=norm(p.n);if(seen.has(k))continue;seen.add(k);
+    const{bingo,reach}=score(marksOf(genCard(seedOf(g,p.n)),drawn));rows.push({n:p.n,bingo,reach})}
+  return rows.sort((a,b)=>b.bingo-a.bingo||b.reach-a.reach||a.n.localeCompare(b.n,'ja'));
+}
+function renderPlayers(){
+  const rows=playerRows(),li=r=>`<li class="${r.bingo?'b':r.reach?'r':''}">${esc(r.n)}${r.bingo?' <b>ビンゴ</b>':r.reach?` <b>リーチ${r.reach>1?r.reach:''}</b>`:''}</li>`;
+  if(isHost){
+    $('pcnt').textContent=rows.length;$('plist').innerHTML=rows.map(li).join('');$('pnone').hidden=rows.length>0;
+    $('qcount').textContent=`いま ${rows.length}人 が参加しています`;
+  }else{$('pcnt2').textContent=rows.length;$('plist2').innerHTML=rows.map(li).join('')}
 }
 function send(c){if(c&&c.connected)c.publish(TP(S.topic),JSON.stringify({d:S.drawn,t:Date.now()}),{retain:true,qos:1})}
 function publish(){clients.forEach(send);syncUi()}
@@ -282,6 +327,7 @@ function render(){
   $('wnone').hidden=S.winners.length>0;
   $('peek').href='?g='+S.topic+'#card';
   renderSync();
+  if(isHost)renderPlayers();
 }
 
 function draw(){
@@ -382,8 +428,13 @@ function renderCard(){
   $('cstat').textContent=bingo?`ビンゴ！（${bingo}列）`:reach?`リーチ ${reach}つ`:'';
   if(lastBingo>=0&&bingo>lastBingo){confetti();fanfare()}
   lastBingo=bingo;
+  renderPlayers();
 }
-$('join').onsubmit=e=>{e.preventDefault();A();const v=$('pname').value.trim();if(!v||!G||S.joins[G])return;S.joins[G]=v;save();renderCard()};
+$('join').onsubmit=e=>{
+  e.preventDefault();A();const v=$('pname').value.trim();if(!v||!G||S.joins[G])return;
+  if(Object.values(players).some(p=>norm(p.n)===norm(v))){$('jerr').textContent='同じ名前の人がもう参加しています。名字やあだ名を足してください。';return}
+  S.joins[G]=v;save();clients.forEach(announce);renderCard();
+};
 
 /* ---------- 画面切替 ---------- */
 function route(){
@@ -399,6 +450,11 @@ $('undo').onclick=async()=>{const n=S.drawn[S.drawn.length-1];if(!n)return;
   if(await ask(`${L[col(n)]}-${n} を取り消しますか？`,'1つ前の状態に戻します。',{ok:'取り消す'})){S.drawn.pop();render();save();publish()}};
 $('reset').onclick=async()=>{if(await ask('最初からにしますか？','出た番号とビンゴした人の記録をすべて消します。参加者のスマホも0個に戻ります。',{ok:'最初から'})){S.drawn=[];S.winners=[];render();save();publish()}};
 $('hsync').onclick=e=>{if(e.target.id==='resend')publish()};
+$('pclear').onclick=async()=>{
+  if(!await ask('参加者一覧を空にしますか？','一覧から名前を消します。参加者のカードはそのままで、スマホを開き直すとまた一覧に出ます。',{ok:'空にする'}))return;
+  for(const id of Object.keys(players))clients.forEach(c=>{if(c.connected)c.publish(TP(S.topic)+'/p/'+id,'',{retain:true,qos:1})});
+  players={};renderPlayers();
+};
 $('snd').onclick=()=>{S.sound=!S.sound;render();save()};
 $('voice').onclick=()=>{S.voice=!S.voice;if(!S.voice&&window.speechSynthesis)speechSynthesis.cancel();render();save()};
 $('fs').onclick=()=>{const d=document;try{(d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen()).catch(()=>{})}catch(e){}};
@@ -423,6 +479,7 @@ addEventListener('keydown',e=>{
 function start(d){
   let ls=null;try{ls=JSON.parse(localStorage.getItem(skey()))}catch(e){}
   S=fresh(d&&d.drawn?d:ls);
+  if(G&&!S.pid){const a=new Uint32Array(2);crypto.getRandomValues(a);S.pid='p'+[...a].map(x=>x.toString(36)).join('');save()}
   if(!S.topic&&!G){const a=new Uint32Array(3);crypto.getRandomValues(a);S.topic='bingo-'+[...a].map(x=>x.toString(36)).join('');save()}
   window.claude?.hot?.snapshot?.(()=>S);
   render();route();
