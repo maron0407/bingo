@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>忘年会ビンゴ</title>
-<meta name="claude:search" content="宴会やパーティーで使うビンゴの抽選マシン。ボタンかスペースキーで1〜75の番号をルーレットのように回して引き、出た番号を大きな玉と一覧表で表示する。効果音と番号の読み上げ、1つ戻す、ビンゴした人の記録とカード番号による確認つき。QRコードを読み取った参加者は名前を入れて、スマホでタップするビンゴカードを使える。">
+<meta name="claude:search" content="宴会やパーティーで使うビンゴの抽選マシン。ボタンかスペースキーで1〜75の番号をルーレットのように回して引き、出た番号を大きな玉と一覧表で表示する。効果音と番号の読み上げ、1つ戻す、ビンゴした人の記録と名前による確認つき。QRコードを読み取った参加者は名前を入れると自分専用のビンゴカードがスマホに出て、司会が引いた番号に自動で印が付く。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
@@ -73,8 +73,17 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
 .who span b{font-size:20px;color:var(--gold)}
 .card{width:min(100%,460px);background:#fff;border-radius:20px;padding:12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;box-shadow:0 14px 0 -4px rgba(0,0,0,.25)}
 .card .lt{width:auto;height:48px}
-.card .cell{background:#f4ecdf;color:#2b1710;font-size:clamp(20px,6vw,30px);border-radius:10px;cursor:pointer}
+.card .cell{background:#f4ecdf;color:#2b1710;font-size:clamp(20px,6vw,30px);border-radius:10px}
 .card .cell.on{background:var(--bg);color:#fff}
+.card .cell.new{background:var(--gold);color:#6a0b12;animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+.latest{display:flex;align-items:center;gap:14px}
+.latest p{margin:0;text-align:start;line-height:1.3}
+.latest strong{font:400 28px/1 "Dela Gothic One",sans-serif}
+.latest small,.sync{font-size:14px;color:var(--soft)}
+.latest .mini{width:72px;height:72px;font-size:28px;border-width:7px}
+.sync{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+.sync.ng{color:var(--gold)}
+.sync button{min-height:36px;font-size:14px}
 .card .free{font-size:14px;font-family:"Zen Maru Gothic",sans-serif;font-weight:700}
 #cstat{font:400 28px/1.2 "Dela Gothic One",sans-serif;min-height:34px;margin:0;color:var(--gold)}
 .note{max-width:460px;color:var(--soft);margin:0;font-size:15px}
@@ -113,6 +122,7 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
     <p class="count"><strong id="cnt">0</strong> / 75 個</p>
     <button id="draw" class="gold">回す</button>
     <p class="hint">スペースキーでも回せます</p>
+    <p class="sync" id="hsync"></p>
     <div class="recent" id="recent"></div>
     <div class="tools">
       <button id="undo">1つ戻す</button>
@@ -128,25 +138,26 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
       <h2>ビンゴした人</h2>
       <ol id="wl"></ol>
       <p id="wnone">まだいません</p>
-      <div class="tools"><button id="win">ビンゴを確認して記録</button><a class="lnk" href="#card">参加者の画面を見る</a></div>
+      <div class="tools"><button id="win">ビンゴを確認して記録</button><a class="lnk" id="peek" href="#card">参加者の画面を見る</a></div>
     </div>
   </section>
 </main>
 
 <main id="cardv" hidden>
+  <p class="join" id="nog" hidden>司会の画面に出ているQRコードから開いてください。</p>
   <form class="join" id="join">
     <h2>ビンゴに参加</h2>
-    <p>名前を入れると、あなたのカードが出ます。</p>
-    <label for="pname">名前</label>
-    <input id="pname" maxlength="20" autocomplete="nickname" placeholder="例：まろん" required>
+    <p>名前を入れると、あなたのカードが出ます。名前とカードはあとから変えられません。</p>
+    <label for="pname">名前（フルネームがおすすめ）</label>
+    <input id="pname" maxlength="20" autocomplete="name" placeholder="例：山田 太郎" required>
     <button class="gold" type="submit">カードをもらう</button>
   </form>
   <div id="play" hidden>
     <p class="who"><span><b id="pn"></b> さん</span><span>カード No.<b id="pno"></b></span></p>
+    <div class="latest"><span class="mini" id="plast">?</span><p><strong id="pcount">0</strong> 個目<br><small id="psync">つないでいます…</small></p></div>
     <div class="card" id="card"></div>
     <p id="cstat"></p>
-    <p class="note">番号が読まれたらマスをタップ。もう一度タップで取り消せます。ビンゴしたら、この画面とカード番号を司会に見せてください。</p>
-    <div class="tools"><button id="rename">名前を変える</button><button id="newcard">新しいカードにする</button></div>
+    <p class="note">司会が番号を引くと、自動で印が付きます。ビンゴしたら手をあげて、この画面を司会に見せてください。</p>
   </div>
 </main>
 
@@ -182,7 +193,7 @@ let S,spinning=false;
 
 /* ---------- 保存 ---------- */
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function fresh(d){return Object.assign({drawn:[],sound:true,voice:true,winners:[],name:'',seed:0,marks:[],qrUrl:''},d||{})}
+function fresh(d){return Object.assign({drawn:[],sound:true,voice:true,winners:[],qrUrl:'',topic:'',joins:{},pd:{}},d||{})}
 
 /* ---------- 音 ---------- */
 let ac;
@@ -204,6 +215,44 @@ function genCard(seed){
 const LINES=(()=>{const l=[];for(let i=0;i<5;i++){l.push([0,1,2,3,4].map(j=>i*5+j));l.push([0,1,2,3,4].map(j=>j*5+i))}l.push([0,6,12,18,24],[4,8,12,16,20]);return l})();
 function score(marks){let bingo=0,reach=0;LINES.forEach(l=>{const k=l.filter(i=>marks[i]).length;if(k==5)bingo++;else if(k==4)reach++});return{bingo,reach}}
 const cellAt=(card,i)=>card[i%5][Math.floor(i/5)];
+// カード番号は「ゲームID＋名前」で決まる。同じ名前なら何度開いても同じカード
+const norm=s=>String(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+const seedOf=(g,name)=>{let h=2166136261;for(const ch of g+'|'+norm(name)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return 1000+((h>>>0)%9000)};
+
+/* ---------- スマホへの番号送信（ntfy.sh を中継に使う。送るのは番号の並びだけ） ---------- */
+const RELAY='https://ntfy.sh/';
+const G=(()=>{const g=new URLSearchParams(location.search).get('g')||'';return /^[\w-]{6,64}$/.test(g)?g:''})();
+let pubOk=null,pubBusy=false,pubAgain=false;
+async function publish(){
+  if(!S.topic)return;
+  if(pubBusy){pubAgain=true;return}
+  pubBusy=true;
+  try{const r=await fetch(RELAY+S.topic,{method:'POST',body:JSON.stringify({d:S.drawn,t:Date.now()})});pubOk=r.ok}catch(e){pubOk=false}
+  pubBusy=false;renderSync();
+  if(pubAgain){pubAgain=false;publish()}
+}
+function renderSync(){
+  const el=$('hsync');
+  el.className='sync'+(pubOk===false?' ng':'');
+  el.innerHTML=pubOk===false?'スマホに送れていません <button id="resend">送り直す</button>':pubOk?'スマホに反映しました':'';
+}
+let es=null;
+function subscribe(){
+  if(!G||es)return;
+  try{
+    es=new EventSource(`${RELAY}${G}/sse?since=latest`);
+    es.onopen=()=>setPSync(true);
+    es.onerror=()=>setPSync(false);
+    es.onmessage=e=>{try{
+      const m=JSON.parse(e.data);if(m.event&&m.event!=='message')return;
+      const d=JSON.parse(m.message);if(!Array.isArray(d.d))return;
+      if(S.pd.g===G&&d.t<(S.pd.t||0))return;
+      const list=[...new Set(d.d.filter(n=>Number.isInteger(n)&&n>=1&&n<=75))];
+      setDrawn(list,d.t);
+    }catch(x){}};
+  }catch(e){setPSync(false)}
+}
+function setPSync(ok){$('psync').textContent=ok?'自動で反映中':'つながっていません（自動でつなぎ直します）'}
 
 /* ---------- 司会画面 ---------- */
 function showBall(n){
@@ -226,6 +275,8 @@ function render(){
     Array.from({length:15},(_,j)=>{const n=i*15+j+1;return `<span class="cell${set.has(n)?' on':''}${n===last?' last':''}">${n}</span>`}).join('')).join('');
   $('wl').innerHTML=S.winners.map((w,i)=>`<li>${i+1}. ${esc(w.name||'名前なし')}${w.no?` No.${esc(w.no)}`:''}（${w.at}個目）<button data-i="${i}" aria-label="消す">×</button></li>`).join('');
   $('wnone').hidden=S.winners.length>0;
+  $('peek').href='?g='+S.topic+'#card';
+  renderSync();
 }
 
 function draw(){
@@ -244,7 +295,7 @@ function draw(){
     }else{
       S.drawn.push(pick);spinning=false;
       ball.classList.remove('spin');void ball.offsetWidth;ball.classList.add('pop');
-      ding();say(pick);render();save();
+      ding();say(pick);render();save();publish();
     }
   };
   requestAnimationFrame(step);
@@ -270,7 +321,7 @@ $('dlg').onclick=e=>{if(e.target===$('dlg'))close(null)};
 function joinUrl(){
   if(S.qrUrl)return S.qrUrl;
   const h=location.hostname;
-  if(/^https?:$/.test(location.protocol)&&h&&!/claude|anthropic|localhost|127\.0\.0\.1/.test(h))return location.origin+location.pathname+'#card';
+  if(/^https?:$/.test(location.protocol)&&h&&!/claude|anthropic|localhost|127\.0\.0\.1/.test(h))return location.origin+location.pathname+'?g='+S.topic+'#card';
   return ART;
 }
 function showQr(){
@@ -298,63 +349,68 @@ function confetti(){
 }
 
 /* ---------- 参加者カード ---------- */
-function newSeed(){S.seed=1000+rnd(9000);S.marks=Array(25).fill(false);S.marks[12]=true;save()}
-let lastBingo=0;
+// 印は司会から届いた番号だけで決まる（手で付け外しはできない）
+let lastBingo=-1,fresh1=0;
+const myDrawn=()=>S.pd.g===G?S.pd.d||[]:[];
+function marksOf(card,drawn){const set=new Set(drawn);return Array.from({length:25},(_,i)=>{const n=cellAt(card,i);return !n||set.has(n)})}
+function setDrawn(list,t){
+  const prev=new Set(myDrawn()),name=S.joins[G];
+  S.pd={g:G,d:list,t};save();
+  const n=list[list.length-1];fresh1=n&&!prev.has(n)?n:0;
+  if(name&&fresh1&&genCard(seedOf(G,name)).flat().includes(fresh1)){tone(880,.15,'triangle',.14);try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}}
+  renderCard();
+}
 function renderCard(){
-  const joined=!!(S.name&&S.seed);
-  $('join').hidden=joined;$('play').hidden=!joined;
-  if(!joined){$('pname').value=S.name||'';return}
-  const card=genCard(S.seed);
-  $('pn').textContent=S.name;$('pno').textContent=S.seed;
+  $('nog').hidden=!!G;
+  const name=G&&S.joins[G];
+  $('join').hidden=!G||!!name;$('play').hidden=!name;
+  if(!name)return;
+  const seed=seedOf(G,name),card=genCard(seed),drawn=myDrawn(),marks=marksOf(card,drawn),last=drawn[drawn.length-1];
+  $('pn').textContent=name;$('pno').textContent=seed;
+  $('plast').textContent=last||'?';$('plast').style.setProperty('--c',last?cv(last):'var(--gold)');
+  $('pcount').textContent=drawn.length;
   let h=[...L].map(c=>`<span class="lt" style="--c:var(--${c})">${c}</span>`).join('');
   for(let i=0;i<25;i++){const n=cellAt(card,i);
-    h+=n?`<button class="cell${S.marks[i]?' on':''}" data-k="${i}">${n}</button>`:`<span class="cell on free">FREE</span>`}
+    h+=n?`<span class="cell${marks[i]?' on':''}${n===fresh1?' new':''}">${n}</span>`:`<span class="cell on free">FREE</span>`}
   $('card').innerHTML=h;
-  const{bingo,reach}=score(S.marks);
+  const{bingo,reach}=score(marks);
   $('cstat').textContent=bingo?`ビンゴ！（${bingo}列）`:reach?`リーチ ${reach}つ`:'';
-  if(bingo>lastBingo){confetti();fanfare()}
+  if(lastBingo>=0&&bingo>lastBingo){confetti();fanfare()}
   lastBingo=bingo;
 }
-$('join').onsubmit=e=>{e.preventDefault();A();const v=$('pname').value.trim();if(!v)return;S.name=v;if(!S.seed)newSeed();save();lastBingo=0;renderCard()};
-$('card').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;A();const i=+b.dataset.k;S.marks[i]=!S.marks[i];if(S.marks[i])tone(880,.12,'triangle',.12);renderCard();save()};
-$('newcard').onclick=async()=>{if(await ask('新しいカードにしますか？','今のカードと付けた印は消えます。カード番号も変わります。',{ok:'新しくする'})){newSeed();lastBingo=0;renderCard()}};
-$('rename').onclick=()=>{S.name='';save();renderCard();$('pname').focus()};
+$('join').onsubmit=e=>{e.preventDefault();A();const v=$('pname').value.trim();if(!v||!G||S.joins[G])return;S.joins[G]=v;save();renderCard()};
 
 /* ---------- 画面切替 ---------- */
 function route(){
-  const c=location.hash==='#card';
+  const c=location.hash==='#card'||!!G;
   $('host').hidden=c;$('cardv').hidden=!c;$('showqr').hidden=c;
-  if(c){renderCard();lastBingo=S.seed?score(S.marks).bingo:0}
+  if(c){renderCard();subscribe()}
 }
 addEventListener('hashchange',route);
 
 /* ---------- 操作 ---------- */
 $('draw').onclick=draw;
 $('undo').onclick=async()=>{const n=S.drawn[S.drawn.length-1];if(!n)return;
-  if(await ask(`${L[col(n)]}-${n} を取り消しますか？`,'1つ前の状態に戻します。',{ok:'取り消す'})){S.drawn.pop();render();save()}};
-$('reset').onclick=async()=>{if(await ask('最初からにしますか？','出た番号とビンゴした人の記録をすべて消します。',{ok:'最初から'})){S.drawn=[];S.winners=[];render();save()}};
+  if(await ask(`${L[col(n)]}-${n} を取り消しますか？`,'1つ前の状態に戻します。',{ok:'取り消す'})){S.drawn.pop();render();save();publish()}};
+$('reset').onclick=async()=>{if(await ask('最初からにしますか？','出た番号とビンゴした人の記録をすべて消します。参加者のスマホも0個に戻ります。',{ok:'最初から'})){S.drawn=[];S.winners=[];render();save();publish()}};
+$('hsync').onclick=e=>{if(e.target.id==='resend')publish()};
 $('snd').onclick=()=>{S.sound=!S.sound;render();save()};
 $('voice').onclick=()=>{S.voice=!S.voice;if(!S.voice&&window.speechSynthesis)speechSynthesis.cancel();render();save()};
 $('fs').onclick=()=>{const d=document;try{(d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen()).catch(()=>{})}catch(e){}};
 $('win').onclick=async()=>{
   A();
-  const r=await ask('ビンゴの確認','名前とスマホに出ているカード番号を入れてください。',{name:1,no:1,ok:'確認する'});
-  if(!r)return;
-  const no=r.no.replace(/\D/g,'');
-  if(no){
-    if(+no<1000||+no>9999){await ask('カード番号が違います','4けたの番号を入れてください。',{alert:1});return}
-    const card=genCard(+no),set=new Set(S.drawn),marks=Array.from({length:25},(_,i)=>{const n=cellAt(card,i);return !n||set.has(n)});
-    const{bingo,reach}=score(marks);
-    if(!bingo){buzz();if(!await ask('まだビンゴではありません',`カード No.${no} は、出た番号ではまだそろっていません（リーチ ${reach}つ）。`,{ok:'それでも記録する'}))return}
-  }
-  S.winners.push({name:r.name,no,at:S.drawn.length});render();save();confetti();fanfare();
+  const r=await ask('ビンゴの確認','その人の名前を、スマホに出ているとおりに入れてください（空白の有無は気にしなくてOK）。',{name:1,ok:'確認する'});
+  if(!r||!r.name)return;
+  const no=seedOf(S.topic,r.name),{bingo,reach}=score(marksOf(genCard(no),S.drawn));
+  if(!bingo){buzz();if(!await ask('まだビンゴではありません',`${r.name} さんのカード（No.${no}）は、出た番号ではまだそろっていません（リーチ ${reach}つ）。スマホのカード番号と同じか確かめてください。`,{ok:'それでも記録する'}))return}
+  S.winners.push({name:r.name,no:String(no),at:S.drawn.length});render();save();confetti();fanfare();
 };
 $('wl').onclick=async e=>{const b=e.target.closest('[data-i]');if(!b)return;const w=S.winners[+b.dataset.i];
   if(await ask('この記録を消しますか？',`${w.name||'名前なし'}（${w.at}個目）`,{ok:'消す'})){S.winners.splice(+b.dataset.i,1);render();save()}};
 addEventListener('keydown',e=>{
   if(!$('dlg').hidden){if(e.key==='Escape')close(null);if(e.key==='Enter'){e.preventDefault();$('dok').click()}return}
   if(!$('qrd').hidden){if(e.key==='Escape')$('qrd').hidden=true;return}
-  if(location.hash==='#card'||e.target.closest('input,button,a,summary'))return;
+  if($('host').hidden||e.target.closest('input,button,a,summary'))return;
   if(e.key===' '||e.key==='Enter'){e.preventDefault();draw()}
 });
 
@@ -362,8 +418,10 @@ addEventListener('keydown',e=>{
 function start(d){
   let ls=null;try{ls=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   S=fresh(d&&d.drawn?d:ls);
+  if(!S.topic){const a=new Uint32Array(3);crypto.getRandomValues(a);S.topic='bingo-'+[...a].map(x=>x.toString(36)).join('');save()}
   window.claude?.hot?.snapshot?.(()=>S);
   render();route();
+  if(!G&&location.hash!=='#card')publish();
 }
 const hot=window.claude?.hot;
 hot&&hot.ready?hot.ready(start):start(hot?.data??{});
