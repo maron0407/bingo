@@ -193,7 +193,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let S,spinning=false;
 
 /* ---------- 保存 ---------- */
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+// 司会と参加者で保存場所を分ける（同じPCで両方開いても上書きし合わないように）
+const skey=()=>new URLSearchParams(location.search).get('g')?KEY+'-player':KEY;
+function save(){try{localStorage.setItem(skey(),JSON.stringify(S))}catch(e){}}
 function fresh(d){return Object.assign({drawn:[],sound:true,voice:true,winners:[],qrUrl:'',topic:'',joins:{},pd:{}},d||{})}
 
 /* ---------- 音 ---------- */
@@ -419,9 +421,9 @@ addEventListener('keydown',e=>{
 
 /* ---------- 起動 ---------- */
 function start(d){
-  let ls=null;try{ls=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  let ls=null;try{ls=JSON.parse(localStorage.getItem(skey()))}catch(e){}
   S=fresh(d&&d.drawn?d:ls);
-  if(!S.topic){const a=new Uint32Array(3);crypto.getRandomValues(a);S.topic='bingo-'+[...a].map(x=>x.toString(36)).join('');save()}
+  if(!S.topic&&!G){const a=new Uint32Array(3);crypto.getRandomValues(a);S.topic='bingo-'+[...a].map(x=>x.toString(36)).join('');save()}
   window.claude?.hot?.snapshot?.(()=>S);
   render();route();
   if(!G)connect(true);
