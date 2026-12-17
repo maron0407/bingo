@@ -180,6 +180,7 @@ input{font:16px "Zen Maru Gothic",sans-serif;min-height:52px;padding:0 14px;bord
 <canvas id="fx"></canvas>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -219,40 +220,42 @@ const cellAt=(card,i)=>card[i%5][Math.floor(i/5)];
 const norm=s=>String(s).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 const seedOf=(g,name)=>{let h=2166136261;for(const ch of g+'|'+norm(name)){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return 1000+((h>>>0)%9000)};
 
-/* ---------- スマホへの番号送信（ntfy.sh を中継に使う。送るのは番号の並びだけ） ---------- */
-const RELAY='https://ntfy.sh/';
+/* ---------- スマホへの番号送信 ----------
+   無料の公開MQTTサーバー（2か所）を中継に使う。送るのは「番号の並び」と時刻だけ。
+   最後の状態をサーバーに残す（retain）ので、あとから開いたスマホにもすぐ届く */
+const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+const TP=g=>'bingo-party/'+g;
 const G=(()=>{const g=new URLSearchParams(location.search).get('g')||'';return /^[\w-]{6,64}$/.test(g)?g:''})();
-let pubOk=null,pubBusy=false,pubAgain=false;
-async function publish(){
-  if(!S.topic)return;
-  if(pubBusy){pubAgain=true;return}
-  pubBusy=true;
-  try{const r=await fetch(RELAY+S.topic,{method:'POST',body:JSON.stringify({d:S.drawn,t:Date.now()})});pubOk=r.ok}catch(e){pubOk=false}
-  pubBusy=false;renderSync();
-  if(pubAgain){pubAgain=false;publish()}
+let clients=[],isHost=false;
+const anyUp=()=>clients.some(c=>c.connected);
+function connect(host){
+  if(clients.length)return;
+  isHost=host;
+  if(!window.mqtt){syncUi();return}
+  clients=BROKERS.map(u=>{
+    let c;try{c=mqtt.connect(u,{reconnectPeriod:4000,connectTimeout:10000})}catch(e){return null}
+    c.on('connect',()=>{if(host)send(c);else c.subscribe(TP(G),{qos:1});syncUi()});
+    for(const ev of['close','offline'])c.on(ev,syncUi);
+    c.on('error',()=>{});
+    if(!host)c.on('message',(t,m)=>onMsg(m.toString()));
+    return c;
+  }).filter(Boolean);
+  syncUi();
 }
-function renderSync(){
-  const el=$('hsync');
-  el.className='sync'+(pubOk===false?' ng':'');
-  el.innerHTML=pubOk===false?'スマホに送れていません <button id="resend">送り直す</button>':pubOk?'スマホに反映しました':'';
+function send(c){if(c&&c.connected)c.publish(TP(S.topic),JSON.stringify({d:S.drawn,t:Date.now()}),{retain:true,qos:1})}
+function publish(){clients.forEach(send);syncUi()}
+function onMsg(s){try{
+  const d=JSON.parse(s);if(!Array.isArray(d.d)||typeof d.t!=='number')return;
+  if(S.pd.g===G&&d.t<=(S.pd.t||0))return;
+  setDrawn([...new Set(d.d.filter(n=>Number.isInteger(n)&&n>=1&&n<=75))],d.t);
+}catch(e){}}
+function syncUi(){
+  const up=anyUp();
+  if(isHost){const el=$('hsync');el.className='sync'+(up?'':' ng');
+    el.innerHTML=up?'スマホに自動で反映しています':'スマホとつながっていません（自動でつなぎ直します） <button id="resend">送り直す</button>'}
+  else $('psync').textContent=up?'自動で反映中':'つながっていません（自動でつなぎ直します）';
 }
-let es=null;
-function subscribe(){
-  if(!G||es)return;
-  try{
-    es=new EventSource(`${RELAY}${G}/sse?since=latest`);
-    es.onopen=()=>setPSync(true);
-    es.onerror=()=>setPSync(false);
-    es.onmessage=e=>{try{
-      const m=JSON.parse(e.data);if(m.event&&m.event!=='message')return;
-      const d=JSON.parse(m.message);if(!Array.isArray(d.d))return;
-      if(S.pd.g===G&&d.t<(S.pd.t||0))return;
-      const list=[...new Set(d.d.filter(n=>Number.isInteger(n)&&n>=1&&n<=75))];
-      setDrawn(list,d.t);
-    }catch(x){}};
-  }catch(e){setPSync(false)}
-}
-function setPSync(ok){$('psync').textContent=ok?'自動で反映中':'つながっていません（自動でつなぎ直します）'}
+const renderSync=()=>{if(isHost)syncUi()};
 
 /* ---------- 司会画面 ---------- */
 function showBall(n){
@@ -384,7 +387,7 @@ $('join').onsubmit=e=>{e.preventDefault();A();const v=$('pname').value.trim();if
 function route(){
   const c=location.hash==='#card'||!!G;
   $('host').hidden=c;$('cardv').hidden=!c;$('showqr').hidden=c;
-  if(c){renderCard();subscribe()}
+  if(c){renderCard();if(G)connect(false)}
 }
 addEventListener('hashchange',route);
 
@@ -421,7 +424,7 @@ function start(d){
   if(!S.topic){const a=new Uint32Array(3);crypto.getRandomValues(a);S.topic='bingo-'+[...a].map(x=>x.toString(36)).join('');save()}
   window.claude?.hot?.snapshot?.(()=>S);
   render();route();
-  if(!G&&location.hash!=='#card')publish();
+  if(!G)connect(true);
 }
 const hot=window.claude?.hot;
 hot&&hot.ready?hot.ready(start):start(hot?.data??{});
